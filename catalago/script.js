@@ -456,12 +456,14 @@ function protegerImagens() {
 // ===== DETECÇÃO DE FERRAMENTAS DE DESENVOLVEDOR =====
 // Apenas para desktop - mobile não tem DevTools
 let devtoolsWarningShown = false;
+let devtoolsDetectado = false;
 
 function isMobile() {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
          window.innerWidth <= 768;
 }
 
+// Método 1: Detecção por tamanho da janela
 function detectarDevTools() {
   // Não detecta em mobile
   if (isMobile()) {
@@ -472,20 +474,160 @@ function detectarDevTools() {
   const widthThreshold = window.outerWidth - window.innerWidth > threshold;
   const heightThreshold = window.outerHeight - window.innerHeight > threshold;
   
-  if (widthThreshold || heightThreshold) {
-    if (!devtoolsWarningShown) {
-      devtoolsWarningShown = true;
-      mostrarAlertaForte('⚠️ FERRAMENTAS DE DESENVOLVEDOR DETECTADAS!\n\nEste conteúdo é protegido.\nPor favor, feche as ferramentas de desenvolvedor.');
-    }
+  if ((widthThreshold || heightThreshold) && !devtoolsDetectado) {
+    devtoolsDetectado = true;
+    fecharPaginaPorDevTools();
   }
 }
 
-// Verifica DevTools a cada 1 segundo (apenas desktop)
+// Método 2: Detecção por console.log
+const devtools = {
+  isOpen: false,
+  orientation: undefined
+};
+
+const threshold = 160;
+
+const emitEvent = (isOpen, orientation) => {
+  if (devtools.isOpen !== isOpen || devtools.orientation !== orientation) {
+    devtools.isOpen = isOpen;
+    devtools.orientation = orientation;
+    
+    if (isOpen && !isMobile() && !devtoolsDetectado) {
+      devtoolsDetectado = true;
+      fecharPaginaPorDevTools();
+    }
+  }
+};
+
+setInterval(() => {
+  if (isMobile()) return;
+  
+  const widthThreshold = window.outerWidth - window.innerWidth > threshold;
+  const heightThreshold = window.outerHeight - window.innerHeight > threshold;
+  const orientation = widthThreshold ? 'vertical' : 'horizontal';
+
+  if (
+    !(heightThreshold && widthThreshold) &&
+    ((window.Firebug && window.Firebug.chrome && window.Firebug.chrome.isInitialized) || widthThreshold || heightThreshold)
+  ) {
+    emitEvent(true, orientation);
+  } else {
+    emitEvent(false, undefined);
+  }
+}, 500);
+
+// Método 3: Detecção usando debugger
+let checkCount = 0;
+setInterval(() => {
+  if (isMobile()) return;
+  
+  const before = new Date();
+  debugger;
+  const after = new Date();
+  
+  // Se demorou mais de 100ms, DevTools está aberto
+  if (after - before > 100 && !devtoolsDetectado) {
+    devtoolsDetectado = true;
+    fecharPaginaPorDevTools();
+  }
+  
+  checkCount++;
+}, 1000);
+
+// Método 4: Detecção por toString override
+const element = new Image();
+element.__defineGetter__('id', function() {
+  if (!isMobile() && !devtoolsDetectado) {
+    devtoolsDetectado = true;
+    fecharPaginaPorDevTools();
+  }
+});
+
+setInterval(() => {
+  if (!isMobile()) {
+    console.log(element);
+    console.clear();
+  }
+}, 1000);
+
+// Método 5: Detecção de context menu do navegador
+document.addEventListener('contextmenu', (e) => {
+  // Se clicar com botão direito em qualquer lugar
+  const isInspectElement = e.target.tagName !== 'A' && e.target.tagName !== 'BUTTON';
+  
+  if (isInspectElement && !isMobile()) {
+    // Aguarda 100ms para ver se DevTools abre
+    setTimeout(() => {
+      const widthThreshold = window.outerWidth - window.innerWidth > threshold;
+      const heightThreshold = window.outerHeight - window.innerHeight > threshold;
+      
+      if ((widthThreshold || heightThreshold) && !devtoolsDetectado) {
+        devtoolsDetectado = true;
+        fecharPaginaPorDevTools();
+      }
+    }, 100);
+  }
+});
+
+// Método 6: Detecção por mudança de tamanho da janela
+let lastInnerWidth = window.innerWidth;
+let lastInnerHeight = window.innerHeight;
+
+window.addEventListener('resize', () => {
+  if (isMobile()) return;
+  
+  const widthDiff = Math.abs(window.innerWidth - lastInnerWidth);
+  const heightDiff = Math.abs(window.innerHeight - lastInnerHeight);
+  
+  // Se a mudança foi significativa e a janela externa não mudou muito
+  if ((widthDiff > 50 || heightDiff > 50)) {
+    const widthThreshold = window.outerWidth - window.innerWidth > threshold;
+    const heightThreshold = window.outerHeight - window.innerHeight > threshold;
+    
+    if ((widthThreshold || heightThreshold) && !devtoolsDetectado) {
+      devtoolsDetectado = true;
+      fecharPaginaPorDevTools();
+    }
+  }
+  
+  lastInnerWidth = window.innerWidth;
+  lastInnerHeight = window.innerHeight;
+});
+
+// Função para fechar a página
+function fecharPaginaPorDevTools() {
+  if (isMobile()) return;
+  
+  // Fecha INSTANTANEAMENTE - múltiplas tentativas simultâneas
+  window.close();
+  window.location.href = 'about:blank';
+  window.location.replace('about:blank');
+  
+  // Destroi a página imediatamente
+  document.open();
+  document.write('<!DOCTYPE html><html><head><title>Acesso Negado</title></head><body style="background:#000;color:#fff;display:flex;justify-content:center;align-items:center;height:100vh;font-family:Arial;margin:0;"><div style="text-align:center;"><div style="font-size:80px;margin-bottom:20px;">🚫</div><h1 style="color:#ff4444;font-size:32px;">ACESSO NEGADO</h1><p style="font-size:18px;color:#ccc;">Ferramentas de desenvolvedor detectadas!</p></div></body></html>');
+  document.close();
+  
+  // Bloqueia toda interação
+  document.addEventListener('keydown', (e) => e.preventDefault(), true);
+  document.addEventListener('contextmenu', (e) => e.preventDefault(), true);
+  document.addEventListener('click', (e) => e.preventDefault(), true);
+  document.addEventListener('mousedown', (e) => e.preventDefault(), true);
+  
+  // Tenta fechar novamente após mínimo delay
+  setTimeout(() => {
+    window.close();
+    window.location = 'about:blank';
+  }, 1);
+}
+
+// Verifica DevTools a cada 500ms (mais rápido e agressivo)
 setInterval(() => {
   if (!isMobile()) {
     detectarDevTools();
   }
-}, 1000);
+}, 500);
 
 // ===== PROTEÇÃO CONTRA SELEÇÃO DE TEXTO =====
 document.addEventListener('selectstart', e => {
