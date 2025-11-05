@@ -21,6 +21,9 @@ let printAttempts = 0;
 let overlayBloqueio = null;
 let ctrlPressionado = false;
 let printScreenPressionado = false;
+let teclaWindowsPressionada = false;
+let teclaAltPressionada = false;
+let teclaShiftPressionada = false;
 
 // Cria overlay de bloqueio permanente
 function criarOverlayBloqueio() {
@@ -60,7 +63,8 @@ function mostrarOverlayBloqueio() {
 
 // Esconde overlay de bloqueio
 function esconderOverlayBloqueio() {
-  if (overlayBloqueio && !ctrlPressionado && !printScreenPressionado) {
+  if (overlayBloqueio && !ctrlPressionado && !printScreenPressionado && 
+      !teclaWindowsPressionada && !teclaAltPressionada && !teclaShiftPressionada) {
     overlayBloqueio.style.display = 'none';
   }
 }
@@ -69,6 +73,28 @@ document.addEventListener('keydown', e => {
   // Detecta Ctrl pressionado
   if (e.key === 'Control' || e.ctrlKey) {
     ctrlPressionado = true;
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+  }
+  
+  // Detecta tecla Windows (Meta/Super) pressionada
+  if (e.key === 'Meta' || e.metaKey || e.key === 'OS') {
+    teclaWindowsPressionada = true;
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+    return false;
+  }
+  
+  // Detecta Alt pressionado
+  if (e.key === 'Alt' || e.altKey) {
+    teclaAltPressionada = true;
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+  }
+  
+  // Detecta Shift pressionado (pode ser usado com outras teclas)
+  if (e.key === 'Shift' || e.shiftKey) {
+    teclaShiftPressionada = true;
     mostrarOverlayBloqueio();
     e.preventDefault();
   }
@@ -88,17 +114,55 @@ document.addEventListener('keydown', e => {
     return false;
   }
   
+  // Bloqueia combinações específicas perigosas
+  // Windows + Shift + S (ferramenta de recorte)
+  if (e.metaKey && e.shiftKey && e.key === 's') {
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+    return false;
+  }
+  
+  // Windows + Print Screen
+  if (e.metaKey && (e.key === 'PrintScreen' || e.keyCode === 44)) {
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+    return false;
+  }
+  
+  // Alt + Print Screen (captura janela ativa)
+  if (e.altKey && (e.key === 'PrintScreen' || e.keyCode === 44)) {
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+    return false;
+  }
+  
   // Bloqueia Ctrl+P / Cmd+P (imprimir)
   if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+    mostrarOverlayBloqueio();
     e.preventDefault();
     mostrarAlerta('⚠️ Impressão desabilitada por segurança!');
     return false;
   }
   
+  // Bloqueia F12 e outras teclas F
+  if (e.key === 'F12' || e.keyCode === 123) {
+    mostrarOverlayBloqueio();
+    e.preventDefault();
+    return false;
+  }
+  
   // Bloqueia combinações perigosas com Ctrl
   if (e.ctrlKey && ['s', 'u', 'S', 'U'].includes(e.key)) {
+    mostrarOverlayBloqueio();
     e.preventDefault();
     mostrarAlerta('⚠️ Ação bloqueada por segurança!');
+    return false;
+  }
+  
+  // Bloqueia Ctrl+Shift+I/C/J (DevTools)
+  if (e.ctrlKey && e.shiftKey && ['I', 'C', 'J', 'i', 'c', 'j'].includes(e.key)) {
+    mostrarOverlayBloqueio();
+    e.preventDefault();
     return false;
   }
 });
@@ -108,6 +172,24 @@ document.addEventListener('keyup', e => {
   // Detecta quando solta Ctrl
   if (e.key === 'Control') {
     ctrlPressionado = false;
+    esconderOverlayBloqueio();
+  }
+  
+  // Detecta quando solta tecla Windows
+  if (e.key === 'Meta' || e.key === 'OS') {
+    teclaWindowsPressionada = false;
+    esconderOverlayBloqueio();
+  }
+  
+  // Detecta quando solta Alt
+  if (e.key === 'Alt') {
+    teclaAltPressionada = false;
+    esconderOverlayBloqueio();
+  }
+  
+  // Detecta quando solta Shift
+  if (e.key === 'Shift') {
+    teclaShiftPressionada = false;
     esconderOverlayBloqueio();
   }
   
@@ -126,10 +208,117 @@ document.addEventListener('keyup', e => {
 
 // Detecta quando perde foco da janela (possível Alt+Tab durante print)
 window.addEventListener('blur', () => {
-  if (ctrlPressionado || printScreenPressionado) {
+  if (ctrlPressionado || printScreenPressionado || teclaWindowsPressionada || 
+      teclaAltPressionada || teclaShiftPressionada) {
     mostrarOverlayBloqueio();
   }
 });
+
+// ===== PROTEÇÃO ESPECÍFICA PARA MOBILE - BOTÕES DE VOLUME =====
+let ultimoVolume = null;
+let verificadorVolumeAtivo = false;
+
+function iniciarProtecaoVolumeMobile() {
+  // Só funciona em mobile
+  if (!isMobile()) {
+    return;
+  }
+  
+  // Detecta mudanças de volume (possível screenshot)
+  document.addEventListener('volumechange', () => {
+    mostrarOverlayBloqueio();
+    
+    setTimeout(() => {
+      esconderOverlayBloqueio();
+    }, 2000);
+  });
+  
+  // Detecta gestos de múltiplos toques (possível screenshot em alguns devices)
+  let touchCount = 0;
+  
+  document.addEventListener('touchstart', (e) => {
+    touchCount = e.touches.length;
+    
+    // Se detectar 3+ toques simultâneos (alguns androids usam isso pra screenshot)
+    if (touchCount >= 3) {
+      mostrarOverlayBloqueio();
+      e.preventDefault();
+      
+      setTimeout(() => {
+        esconderOverlayBloqueio();
+      }, 2000);
+    }
+  });
+  
+  // Detecta quando usuário pressiona Power + Volume (screenshot comum em Android)
+  let powerButtonPressed = false;
+  
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      // Página ficou oculta, possível screenshot
+      mostrarOverlayBloqueio();
+      powerButtonPressed = true;
+      
+      setTimeout(() => {
+        powerButtonPressed = false;
+        if (document.visibilityState === 'visible') {
+          esconderOverlayBloqueio();
+        }
+      }, 3000);
+    }
+  });
+  
+  // Monitora eventos de teclado em mobile (alguns emuladores)
+  document.addEventListener('keydown', (e) => {
+    // Códigos de teclas de volume em alguns dispositivos
+    if (e.keyCode === 24 || e.keyCode === 25) { // Volume Up/Down
+      mostrarOverlayBloqueio();
+      e.preventDefault();
+      
+      setTimeout(() => {
+        esconderOverlayBloqueio();
+      }, 2000);
+    }
+  });
+  
+  // Detecta shake (alguns apps de screenshot usam)
+  if (window.DeviceMotionEvent) {
+    let lastX = 0, lastY = 0, lastZ = 0;
+    
+    window.addEventListener('devicemotion', (e) => {
+      const acc = e.accelerationIncludingGravity;
+      
+      if (acc) {
+        const deltaX = Math.abs(acc.x - lastX);
+        const deltaY = Math.abs(acc.y - lastY);
+        const deltaZ = Math.abs(acc.z - lastZ);
+        
+        // Detecta movimento brusco
+        if (deltaX + deltaY + deltaZ > 30) {
+          mostrarOverlayBloqueio();
+          
+          setTimeout(() => {
+            esconderOverlayBloqueio();
+          }, 1500);
+        }
+        
+        lastX = acc.x;
+        lastY = acc.y;
+        lastZ = acc.z;
+      }
+    });
+  }
+  
+  // Detecta screenshot via Share API (Android/iOS)
+  if (navigator.share) {
+    const observer = new MutationObserver(() => {
+      mostrarOverlayBloqueio();
+      setTimeout(() => esconderOverlayBloqueio(), 2000);
+    });
+  }
+  
+  console.log('🔒 Proteção mobile ativada - Volume e gestos bloqueados');
+}
 
 // ===== FUNÇÃO DE ALERTA CUSTOMIZADA =====
 function mostrarAlerta(mensagem) {
@@ -246,7 +435,7 @@ function adicionarMarcaDagua() {
   const data = agora.toLocaleDateString('pt-BR');
   const hora = agora.toLocaleTimeString('pt-BR');
   
-  marcaDagua.textContent = `@sacolas__personalizadas1213`;
+  marcaDagua.textContent = `© PROTEGIDO - ${data} ${hora}`;
   document.body.appendChild(marcaDagua);
 }
 
@@ -394,6 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
   criarOverlayBloqueio(); // Cria overlay de proteção contra print
   protegerImagens();
   desabilitarConsole();
+  iniciarProtecaoVolumeMobile(); // Ativa proteção para mobile
   
   // Pequeno delay para garantir que imagens estejam carregadas
   setTimeout(adicionarWatermarkNasImagens, 500);
